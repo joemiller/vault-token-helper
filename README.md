@@ -58,6 +58,7 @@ Install
 |---------------------------------|--------------------------------------------------|
 | macOS                           | `brew install joemiller/taps/vault-token-helper` |
 | Linux<br>(LinuxBrew) *untested* | `brew install joemiller/taps/vault-token-helper` |
+| Windows                         | `winget install vault-token-helper`              |
 
 ### Linux packages
 
