@@ -7,10 +7,20 @@ import "github.com/spf13/viper"
 
 type config struct {
 	BackendType   string                     `mapstructure:"backend"`
+	IgnoreErrors  []string                   `mapstructure:"ignore_errors"`
 	Keychain      keychainBackendConfig      `mapstructure:"keychain"`
 	SecretService secretServiceBackendConfig `mapstructure:"secret-service"`
 	Pass          passBackendConfig          `mapstructure:"pass"`
 	WinCred       wincredBackendConfig       `mapstructure:"wincred"`
+}
+
+func shouldIgnoreError(name string) bool {
+	for _, e := range cfg.IgnoreErrors {
+		if e == name {
+			return true
+		}
+	}
+	return false
 }
 
 type keychainBackendConfig struct {
