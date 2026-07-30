@@ -11,6 +11,13 @@
 ##     - pass
 # backend: automatic
 
+## Suppress specific errors by name. Commands that hit a suppressed error
+## will silently return success instead of printing to stderr.
+##    Valid values:
+##     - missing_vault_addr
+# ignore_errors:
+#   - missing_vault_addr
+
 ## macos Keychain config:
 #
 # keychain:

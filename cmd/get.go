@@ -20,6 +20,9 @@ var getCmd = &cobra.Command{
 		}
 		vaultAddr := os.Getenv("VAULT_ADDR")
 		if vaultAddr == "" {
+			if shouldIgnoreError("missing_vault_addr") {
+				return nil
+			}
 			return errors.New("Missing VAULT_ADDR environment variable")
 		}
 
