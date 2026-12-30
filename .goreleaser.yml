@@ -1,3 +1,5 @@
+version: 2
+
 project_name: vault-token-helper
 env:
   - GO111MODULE=on
@@ -14,7 +16,7 @@ builds:
       - amd64
       - arm64
     hooks:
-      post: ./scripts/macos-codesign.sh "{{ .Path }}"
+      post: './scripts/macos-codesign.sh "{{ .Path }}" "{{ if .IsSnapshot }}-{{ else }}Developer ID Application: JOSEPH MILLER (P3MF48HUD7){{ end }}"'
 
   # cross-compile windows binary
   - binary: vault-token-helper
@@ -63,40 +65,19 @@ signs:
 archives:
   # binary-only releasess - all platforms
   - id: binaries
-    builds: ["linux", "macos", "windows"]
-    format: binary
+    ids: ["linux", "macos", "windows"]
+    formats: [binary]
   # archive releases containg: binary, readme, and license. tarballs (macos, linux), zip (windows)
   - id: archives
-    builds: ["linux", "macos", "windows"]
+    ids: ["linux", "macos", "windows"]
     format_overrides:
       - goos: windows
-        format: zip
-
-# homebrew (macos)
-brews:
-  - ids:
-      - archives
-    tap:
-      owner: joemiller
-      name: homebrew-taps
-    commit_author:
-      name: joe miller
-      email: goreleaser@joemiller.me
-    folder: Formula
-    homepage: "https://github.com/joemiller/vault-token-helper"
-    description: "Cross-platform @hashicorp Vault token helper"
-    caveats: |
-      Run this to create the ~/.vault file. This will configure vault to use the token helper:
-
-        vault-token-helper enable
-
-    dependencies:
-      - vault
+        formats: [zip]
 
 # deb, rpm packages (linux)
 nfpms:
   - id: "vault-token-helper"
-    builds: ["linux"]
+    ids: ["linux"]
     vendor: "Joe Miller"
     homepage: "https://github.com/joemiller/vault-token-helper"
     description: "Cross-platform @hashicorp Vault token helper"
@@ -107,14 +88,19 @@ nfpms:
       - rpm
     overrides:
       rpm:
-        file_name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Arch }}"
-        replacements:
-          amd64: x86_64
-          386: i686
-          arm: armhfp
-          arm64: aarch64
+        file_name_template: >-
+          {{ .ProjectName }}-
+          {{- .Version }}-
+          {{- if eq .Arch "amd64" }}x86_64
+          {{- else if eq .Arch "386" }}i686
+          {{- else if eq .Arch "arm" }}armhfp
+          {{- else if eq .Arch "arm64" }}aarch64
+          {{- else }}{{ .Arch }}{{ end }}
       deb:
-        file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-        replacements:
-          386: i386
-          arm: armel
+        file_name_template: >-
+          {{ .ProjectName }}_
+          {{- .Version }}_
+          {{- .Os }}_
+          {{- if eq .Arch "386" }}i386
+          {{- else if eq .Arch "arm" }}armel
+          {{- else }}{{ .Arch }}{{ end }}

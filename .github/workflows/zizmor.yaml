@@ -1,0 +1,26 @@
+name: GitHub Actions Security Analysis with zizmor
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Each action release has a fixed zizmor version and its SHA-256, so
+      # Dependabot updates zizmor together with the action.
+      - uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          # With advanced-security the action uploads a report and never fails.
+          advanced-security: false
+          strict-collection: true
