@@ -102,6 +102,10 @@ jobs:
     # only create a release on main builds:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
+    # autotag must see the tag of the previous release, so wait for it to finish
+    concurrency:
+      group: release
+      cancel-in-progress: false
     permissions:
       contents: write # create the release and its tag
     steps:
