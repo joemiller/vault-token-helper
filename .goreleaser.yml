@@ -48,6 +48,7 @@ builds:
       - linux
     goarch:
       - amd64
+      - arm64
 
 release:
   # autotag does not push its tag. GitHub creates it with the release, and
