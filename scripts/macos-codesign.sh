@@ -2,12 +2,12 @@
 
 set -eou pipefail
 
-CODESIGN_CERT="Developer ID Application: JOSEPH MILLER (P3MF48HUD7)"
-
 path="$1"
+# "-" makes an ad-hoc signature, which needs no certificate
+cert="$2"
 
 # sign
-codesign -s "$CODESIGN_CERT" -i "vault-token-helper" "$path"
+codesign -s "$cert" -i "vault-token-helper" "$path"
 
 # display signature
 codesign -v -d "$path"

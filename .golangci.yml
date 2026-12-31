@@ -1,0 +1,12 @@
+version: "2"
+linters:
+  settings:
+    govet:
+      disable:
+        - inline
+    staticcheck:
+      checks: ["all", "-ST*", "-QF*"]
+  exclusions:
+    presets:
+      - std-error-handling
+      - common-false-positives

@@ -1,5 +1,11 @@
 name: main
-on: [push, pull_request]
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
 
 jobs:
   lint:
@@ -7,34 +13,26 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    if: github.event_name == 'push' && !contains(toJson(github.event.commits), '[ci skip]') && !contains(toJson(github.event.commits), '[skip ci]')
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-go@v2
-      - uses: actions/cache@v1
+      - uses: actions/checkout@v7.0.1
         with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
-      - name: install golangci-lint
-        run: |
-          mkdir -p "$HOME/bin"
-          curl -sfL https://install.goreleaser.com/github.com/golangci/golangci-lint.sh | sh -s -- -b "$HOME/bin"
-          echo "$HOME/bin" >> $GITHUB_PATH
-        shell: bash # force windows to use git-bash for access to curl
-
-      - name: install goreleaser
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          # golangci-lint does not support the Go 1.17 that builds the release
+          go-version: 1.27.x
+          cache: false
+      - uses: golangci/golangci-lint-action@v9.3.0
+        with:
+          version: v2.16.0
+      - name: Install GoReleaser
         # only need to lint goreleaser on one platform:
         if: startsWith(runner.os, 'Linux')
-        run: |
-          #curl -sfL https://install.goreleaser.com/github.com/goreleaser/goreleaser.sh | sudo sh -s -- -b /usr/local/bin
-          curl -sfL https://github.com/goreleaser/goreleaser/releases/download/v0.183.0/goreleaser_Linux_x86_64.tar.gz | tar -xvzf - goreleaser
-          sudo mv goreleaser /usr/local/bin
-
+        uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          version: v2.20.7
+          install-only: true
       - name: make lint
-        env:
-          CI: "true"
         run: make lint
         shell: bash
 
@@ -43,16 +41,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    if: github.event_name == 'push' && !contains(toJson(github.event.commits), '[ci skip]') && !contains(toJson(github.event.commits), '[skip ci]')
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-go@v2
-      - uses: actions/cache@v1
+      - uses: actions/checkout@v7.0.1
         with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: 1.17.x
       - name: install go deps
         run: make deps
 
@@ -78,52 +73,28 @@ jobs:
     if: github.ref != 'refs/heads/main'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-go@v2
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: 1.17.x
-
-      - name: go mod cache
-        uses: actions/cache@v1
+          cache: false
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@v7.3.0
         with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
-
-      - name: Homebrew musl-cross cache
-        uses: actions/cache@v2
-        with:
-          path: |
-            ~/Library/Caches/Homebrew/musl-cross--*
-            ~/Library/Caches/Homebrew/downloads/*--musl-cross-*
-          key: brew-musl-cross-${{ hashFiles('~/Library/Caches/Homebrew/downloads/*--musl-cross-*') }}
-          restore-keys: brew-musl-cross-
-
-      - uses: apple-actions/import-codesign-certs@v1
-        with:
-          p12-file-base64: ${{ secrets.APPLE_CODESIGN_CERTIFICATES_P12 }}
-          p12-password: ${{ secrets.APPLE_CODESIGN_CERTIFICATES_PASSWORD }}
-
-      - name: import GPG signing key
-        env:
-          GPG_KEY: ${{ secrets.GPG_KEY }}
-        run: |
-          echo "$GPG_KEY" \
-            | base64 --decode \
-            | gpg --batch --allow-secret-key-import --import
-          gpg --keyid-format LONG --list-secret-keys
-
+          version: v2.20.7
+          install-only: true
       - name: install release deps
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          MUSL_CROSS_COMMIT: 705df29f2bdb4ea5e7c2ade052c92506e8c3c74a
         run: |
-          # install goreleaser binary directly, don't use brew because brew will bring in its own
-          # version of go which will cause issues with the version installed by the 'setup-go' action:
-          #curl -sfL https://install.goreleaser.com/github.com/goreleaser/goreleaser.sh | bash -s -- -b /usr/local/bin
-          curl -sfL https://github.com/goreleaser/goreleaser/releases/download/v0.183.0/goreleaser_Darwin_all.tar.gz | tar -xvzf - goreleaser
-          mv goreleaser /usr/local/bin
-
-          brew install FiloSottile/musl-cross/musl-cross
-
+          brew install mingw-w64
+          brew tap filosottile/musl-cross
+          git -C "$(brew --repository filosottile/musl-cross)" checkout --quiet "$MUSL_CROSS_COMMIT"
+          brew trust --formula filosottile/musl-cross/musl-cross
+          brew install filosottile/musl-cross/musl-cross
       - run: make snapshot
 
   release:
@@ -131,30 +102,38 @@ jobs:
     # only create a release on main builds:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
+    # autotag must see the tag of the previous release, so wait for it to finish
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the release and its tag
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-go@v2
+      - uses: actions/checkout@v7.0.1
+        with:
+          # autotag and the changelog need all tags and history
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: 1.17.x
-
-      - name: go mod cache
-        uses: actions/cache@v1
+          cache: false
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@v7.3.0
         with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
-
-      - name: Homebrew musl-cross cache
-        uses: actions/cache@v2
-        with:
-          path: |
-            ~/Library/Caches/Homebrew/musl-cross--*
-            ~/Library/Caches/Homebrew/downloads/*--musl-cross-*
-          key: brew-musl-cross-${{ hashFiles('~/Library/Caches/Homebrew/downloads/*--musl-cross-*') }}
-          restore-keys: brew-musl-cross-
-
-      - uses: apple-actions/import-codesign-certs@v1
+          version: v2.20.7
+          install-only: true
+      - name: install release deps
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          MUSL_CROSS_COMMIT: 705df29f2bdb4ea5e7c2ade052c92506e8c3c74a
+        run: |
+          brew install mingw-w64
+          brew tap filosottile/musl-cross
+          git -C "$(brew --repository filosottile/musl-cross)" checkout --quiet "$MUSL_CROSS_COMMIT"
+          brew trust --formula filosottile/musl-cross/musl-cross
+          brew install filosottile/musl-cross/musl-cross
+      - uses: apple-actions/import-codesign-certs@v7.2.0
         with:
           p12-file-base64: ${{ secrets.APPLE_CODESIGN_CERTIFICATES_P12 }}
           p12-password: ${{ secrets.APPLE_CODESIGN_CERTIFICATES_PASSWORD }}
@@ -168,35 +147,32 @@ jobs:
             | gpg --batch --allow-secret-key-import --import
           gpg --keyid-format LONG --list-secret-keys
 
-      - name: Unshallow
-        run: |
-          # fetch all tags and history so that goreleaser can generate a proper changelog
-          # and autotag can calculate the next version tag:
-          git fetch --tags --unshallow --prune
-
-          if [ $(git rev-parse --abbrev-ref HEAD) != "main" ]; then
-            # ensure a local 'main' branch exists for autotag to work correctly:
-            git branch --track main origin/main
-          fi
-
-      - name: install release deps
-        run: |
-          # install goreleaser binary directly, don't use brew because brew will bring in its own
-          # version of go which will cause issues with the version installed by the 'setup-go' action:
-          #curl -sfL https://install.goreleaser.com/github.com/goreleaser/goreleaser.sh | bash -s -- -b /usr/local/bin
-          curl -sfL https://github.com/goreleaser/goreleaser/releases/download/v0.183.0/goreleaser_Darwin_all.tar.gz | tar -xvzf - goreleaser
-          mv goreleaser /usr/local/bin
-
-          brew install FiloSottile/musl-cross/musl-cross
-
       - name: run autotag to increment version
+        env:
+          AUTOTAG_VERSION: v1.4.3
+          AUTOTAG_SHA256: c1e95c41bd02af1d8b41d02eb822002bf3a58f59124afb596f7784550d787f11
         run: |
-          curl -sL https://git.io/autotag-install | sudo sh -s -- -b /usr/local/bin
-          autotag
-
+          curl -fsSLo "$RUNNER_TEMP/autotag" \
+            "https://github.com/autotag-dev/autotag/releases/download/${AUTOTAG_VERSION}/autotag_darwin_arm64"
+          echo "${AUTOTAG_SHA256}  $RUNNER_TEMP/autotag" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/autotag"
+          "$RUNNER_TEMP/autotag"
       - name: build and push release artifacts
         env:
-          GITHUB_TOKEN: ${{ secrets.BREW_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           make deps
           make release
+
+  # The one required check. GitHub counts a skipped job as passed, so this job
+  # checks the results. Only release-test is skipped, and only on main.
+  ci:
+    needs: [lint, test, release-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled') ||
+          (github.ref != 'refs/heads/main' && contains(needs.*.result, 'skipped'))
+        run: exit 1

@@ -245,9 +245,9 @@ A local release can be built and signed with a copy of the project GPG key's sig
 ```console
 $ GPG_KEY="$(cat vault-token-helper.signing-key.gpg | base64)" make release
 
-# or a snapshot build:
+# or an unsigned snapshot build, which needs no keys:
 
-$ GPG_KEY="$(cat vault-token-helper.signing-key.gpg | base64)" make snapshot
+$ make snapshot
 ```
 
 #### Apple codesign
